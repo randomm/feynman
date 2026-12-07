@@ -305,6 +305,9 @@ feynman update                           # user-global root at ~/.feynman/npm-gl
 # 7. Toolchain + verify
 fnm install "$(cat .nvmrc)" && fnm use
 npm ci && npm run typecheck && npm test && npm run build
+#    If npm test fails only model-recommendation/auth tests, that is ambient credential env
+#    vars in your shell — see the npm test caveat in the Verification Checklist for the
+#    credential-free command that gives a clean signal.
 
 # 8. Land it
 git switch main && git merge --ff-only "chore/upstream-sync-$(date +%Y%m%d)"
@@ -496,6 +499,33 @@ feynman doctor                # 7. "pi runtime: ok"
 git diff --name-status upstream/main HEAD   # 8. only the fork-owned files listed in the Fork Delta
 ```
 
+> **`npm test` fails on a host with provider credentials in the environment — host state, not a
+> sync regression.** Observed 2026-12-07 at `334e326` (v0.5.80): 16 tests failed — 13 in
+> `tests/model-harness.test.ts` (`chooseRecommendedModel` ×5, `setDefaultModelSpec` ×4,
+> `shouldRunInteractiveSetup` ×3, `kimi-for-coding` ×1) and 3 in `tests/pi-settings.test.ts`.
+> Each asserts a synthetic model pick from a temp `auth.json` but instead gets the host's
+> authenticated recommendation (`anthropic/claude-opus-5-5`). Cause: pi-ai marks a provider
+> authenticated when any of its credential env vars is set
+> (`@earendil-works/pi-ai/dist/env-api-keys.js` — anthropic via `ANTHROPIC_AUTH_TOKEN`,
+> `ANTHROPIC_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`; similar lists exist per provider), and
+> upstream's strip list in `tests/isolate-tmpdir.ts` covers only part of that surface (it deletes
+> `ANTHROPIC_API_KEY` and `ANTHROPIC_OAUTH_TOKEN` but not `ANTHROPIC_AUTH_TOKEN`,
+> `MOONSHOT_API_KEY`, `AZURE_OPENAI_API_KEY`, …). Not merge fallout: the same failures reproduce
+> at the pre-sync baseline `2cd3681` (v0.5.72), redirecting `~/.pi`/`FEYNMAN_HOME` changes
+> nothing, and the tests' temp-`authPath` file isolation is intact — only the env layer leaks.
+>
+> Clean signal (verified **460 pass / 0 fail** with this exact command on 2026-12-07):
+>
+> ```bash
+> env -i PATH="$(dirname "$(command -v node)"):/usr/bin:/bin" HOME="$HOME" \
+>   node --import tsx --import ./tests/isolate-tmpdir.ts \
+>   --test --test-concurrency=1 tests/*.test.ts
+> ```
+>
+> Do **not** "fix" this by editing the upstream-owned test files or their bootstrap — the fork
+> delta forbids it. The real fix is upstream: extend the `tests/isolate-tmpdir.ts` strip list to
+> cover pi-ai's env-credential surface.
+
 Then two runtime checks that no unit test covers:
 
 ```bash
@@ -515,9 +545,12 @@ console.log('project agents:', r.project.map(a => a.name).join(', '));
 # expect: researcher, reviewer, verifier, writer
 ```
 
-`scripts/fork/check-fork-delta.sh` automates checks 1, 3 and 8, plus the web-tool wiring and
-backend-presence checks. It exits non-zero on any FAIL (Node mismatch, a wrong fork delta, missing
-wiring, or both backends missing). A single missing backend prints a WARN and still passes.
+`scripts/fork/check-fork-delta.sh` automates checks 1 and 8, plus a partial tripwire for check 3 —
+it greps the fork's tool files for the same Pi + TypeBox imports upstream's `huggingface.ts` uses,
+which catches package renames early — but it does **not** run `npm run typecheck` itself. It also
+covers the web-tool wiring and backend-presence checks. It exits non-zero on any FAIL (Node
+mismatch, a wrong fork delta, missing wiring, or both backends missing). A single missing backend
+prints a WARN and still passes.
 
 ---
 
