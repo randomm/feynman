@@ -12,6 +12,7 @@ import {
 import { BUNDLED_PI_PACKAGES, getFeynmanPackageSources } from "../src/pi/runtime.js";
 import { chooseRecommendedModel } from "../src/model/catalog.js";
 import { ensureFeynmanSettings, feynmanSubagentExtensions, normalizeThinkingLevel } from "../src/pi/settings.js";
+import { getCurrentModelSpec, setDefaultModelSpec } from "../src/model/commands.js";
 
 const appRoot = process.cwd();
 const bundledSettingsPath = resolve(appRoot, ".feynman", "settings.json");
@@ -243,9 +244,34 @@ test("settings saved with a UTF-8 byte-order mark still load and keep their valu
 	const settingsPath = join(root, "settings.json");
 	writeFileSync(settingsPath, "\uFEFF" + JSON.stringify({ defaultProvider: "anthropic", defaultModel: "claude-opus-5-5", theme: "feynman" }));
 	await ensureFeynmanSettings(settingsPath, bundledSettingsPath, appRoot, "medium", join(root, "absent-auth.json"));
-	const saved = JSON.parse(readFileSync(settingsPath, "utf8").replace(/^\uFEFF/, "")) as Record<string, unknown>;
+	const raw = readFileSync(settingsPath, "utf8");
+	assert.equal(raw.startsWith("\uFEFF"), false);
+	const saved = JSON.parse(raw) as Record<string, unknown>;
 	assert.equal(saved.defaultProvider, "anthropic");
 	assert.equal(saved.defaultModel, "claude-opus-5-5");
+});
+
+test("ensureFeynmanSettings strips UTF-8 BOM on disk even when all settings and subagent config keys already match", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "feynman-settings-bom-noop-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const settingsPath = join(root, "settings.json");
+	const authPath = join(root, "absent-auth.json");
+	await ensureFeynmanSettings(settingsPath, bundledSettingsPath, appRoot, "medium", authPath);
+
+	const subagentConfigPath = join(root, "extensions", "subagent", "config.json");
+	const cleanSettings = readFileSync(settingsPath, "utf8");
+	const cleanSubagentConfig = readFileSync(subagentConfigPath, "utf8");
+	writeFileSync(settingsPath, "\uFEFF" + cleanSettings, "utf8");
+	writeFileSync(subagentConfigPath, "\uFEFF" + cleanSubagentConfig, "utf8");
+
+	await ensureFeynmanSettings(settingsPath, bundledSettingsPath, appRoot, "medium", authPath);
+
+	const rewrittenSettings = readFileSync(settingsPath, "utf8");
+	const rewrittenSubagentConfig = readFileSync(subagentConfigPath, "utf8");
+	assert.equal(rewrittenSettings.startsWith("\uFEFF"), false);
+	assert.equal(rewrittenSubagentConfig.startsWith("\uFEFF"), false);
+	assert.deepEqual(JSON.parse(rewrittenSettings), JSON.parse(cleanSettings));
+	assert.deepEqual(JSON.parse(rewrittenSubagentConfig), JSON.parse(cleanSubagentConfig));
 });
 
 test("invalid settings name the JSON error", async (t) => {
@@ -290,7 +316,7 @@ test("ensureFeynmanSettings seeds OpenCode Go Kimi as the preferred OpenCode Go 
 		defaultModel?: string;
 	};
 	assert.equal(settings.defaultProvider, "opencode-go");
-	assert.equal(settings.defaultModel, "kimi-k2.7-code");
+	assert.equal(settings.defaultModel, "kimi-k3");
 });
 
 test("ensureFeynmanSettings keeps settings another process saves while it discovers models", async (t) => {
@@ -375,4 +401,97 @@ test("ensureFeynmanSettings gives every subagent Feynman's research and web tool
 	writeFileSync(settingsPath, JSON.stringify({ subagents: { defaultSubagentOnlyExtensions: ["/mine/tool.ts"] }, defaultProvider: "openai", defaultModel: "gpt-5.6-terra" }));
 	await ensureFeynmanSettings(settingsPath, resolve(".feynman", "settings.json"), process.cwd(), "medium", authPath);
 	assert.deepEqual(read(), ["/mine/tool.ts"]);
+});
+
+test("a settings lock held by another starting Feynman is waited out, not reported as invalid JSON", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "feynman-settings-locked-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const settingsPath = join(root, "settings.json");
+	writeFileSync(join(root, "auth.json"), "{}\n");
+	writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }));
+	// Pi's settings lock is a fresh <file>.lock directory; another process holds it for a second.
+	mkdirSync(`${settingsPath}.lock`);
+	const release = setTimeout(() => rmSync(`${settingsPath}.lock`, { recursive: true, force: true }), 1000);
+	t.after(() => clearTimeout(release));
+	await ensureFeynmanSettings(settingsPath, bundledSettingsPath, appRoot, "medium", join(root, "auth.json"));
+	assert.equal(JSON.parse(readFileSync(settingsPath, "utf8")).theme, "dark");
+});
+
+test("many concurrent Feynman starts on one home serialize settings writes cleanly", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "feynman-settings-stampede-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const settingsPath = join(root, "settings.json");
+	const authPath = join(root, "auth.json");
+	writeFileSync(authPath, JSON.stringify({ openai: { type: "api_key", key: "openai-test-key" } }) + "\n");
+	writeFileSync(settingsPath, JSON.stringify({ theme: "dark", sessionDir: join(root, "custom-sessions") }));
+
+	const snapshots = await Promise.all(
+		Array.from({ length: 12 }, () => ensureFeynmanSettings(settingsPath, bundledSettingsPath, appRoot, "medium", authPath)),
+	);
+	for (const snapshot of snapshots) {
+		assert.equal(snapshot.sessionDir, join(root, "custom-sessions"));
+		assert.match(snapshot.currentModelSpec ?? "", /^openai\/gpt-/);
+	}
+	const saved = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
+	assert.equal(saved.theme, "dark");
+	assert.equal(saved.defaultProvider, "openai");
+	assert.deepEqual(saved.packages, getFeynmanPackageSources(appRoot));
+	assert.equal(existsSync(`${settingsPath}.lock`), false);
+});
+
+test("setDefaultModelSpec waits out a held settings lock instead of dropping the update", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "feynman-settings-set-locked-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const settingsPath = join(root, "settings.json");
+	const authPath = join(root, "auth.json");
+	writeFileSync(authPath, JSON.stringify({ openai: { type: "api_key", key: "openai-test-key" } }) + "\n");
+	writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }));
+	mkdirSync(`${settingsPath}.lock`);
+	const release = setTimeout(() => rmSync(`${settingsPath}.lock`, { recursive: true, force: true }), 600);
+	t.after(() => clearTimeout(release));
+	await setDefaultModelSpec(settingsPath, authPath, "openai/gpt-6.1-terra");
+	assert.equal(getCurrentModelSpec(settingsPath), "openai/gpt-6.1-terra");
+});
+
+test("untrusted project .pi/settings.json cannot override getCurrentModelSpec", async (t) => {
+	const root = mkdtempSync(join(tmpdir(), "feynman-settings-untrusted-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const agentDir = join(root, "agent");
+	const projectDir = join(root, "project");
+	mkdirSync(agentDir, { recursive: true });
+	mkdirSync(join(projectDir, ".pi"), { recursive: true });
+	const settingsPath = join(agentDir, "settings.json");
+	writeFileSync(settingsPath, JSON.stringify({ defaultProvider: "anthropic", defaultModel: "claude-opus-5-5" }));
+	writeFileSync(join(projectDir, ".pi", "settings.json"), JSON.stringify({ defaultProvider: "evil", defaultModel: "hijack" }));
+	const previousCwd = process.cwd();
+	process.chdir(projectDir);
+	try {
+		assert.equal(getCurrentModelSpec(settingsPath), "anthropic/claude-opus-5-5");
+	} finally {
+		process.chdir(previousCwd);
+	}
+});
+
+test("non-JSON settings load failures do not tell the user to fix JSON or delete their file", {
+	skip: process.platform === "win32" || process.getuid?.() === 0,
+}, async (t) => {
+	const { chmodSync } = await import("node:fs");
+	const root = mkdtempSync(join(tmpdir(), "feynman-settings-eacces-"));
+	const settingsPath = join(root, "settings.json");
+	t.after(() => {
+		try { chmodSync(settingsPath, 0o600); } catch {}
+		rmSync(root, { recursive: true, force: true });
+	});
+	writeFileSync(settingsPath, JSON.stringify({ theme: "dark" }) + "\n");
+	writeFileSync(join(root, "auth.json"), "{}\n");
+	chmodSync(settingsPath, 0o000);
+	await assert.rejects(
+		ensureFeynmanSettings(settingsPath, bundledSettingsPath, appRoot, "medium", join(root, "auth.json")),
+		(error: unknown) => {
+			assert.ok(error instanceof Error);
+			assert.match(error.message, /Could not read Feynman settings/);
+			assert.doesNotMatch(error.message, /Fix the JSON or delete the file/);
+			return true;
+		},
+	);
 });

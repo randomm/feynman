@@ -3,12 +3,52 @@
 // only install paths where it may appear.
 // Usage: node scripts/npm-audit.mjs [--prefix <dir>]
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 
-// Advisories that cannot be fixed here, with why and what removes each. None
-// are open.
-const ALLOWED_ADVISORIES = {};
+// Advisories that cannot be fixed here, with why and what removes each.
+// Pi 1.8.0 pins minimatch 11.0.9 exactly. `dependents` keeps this copy allowed
+// only while Pi's pin is why it is installed. Remove once Pi releases with
+// minimatch >= 11.0.10.
+const PINNED_MINIMATCH = {
+	reason: "minimatch 11.0.9 pinned by Pi 1.8.0",
+	nodes: /(^|\/)node_modules\/(@earendil-works\/pi-coding-agent\/node_modules\/)?minimatch$/,
+	dependents: /(^|\/)node_modules\/@earendil-works\/pi-coding-agent$/,
+	requires: /(^|\/)node_modules\/@earendil-works\/pi-coding-agent$/,
+};
+const ALLOWED_ADVISORIES = {
+	"GHSA-3924-r96c-gp9w": PINNED_MINIMATCH,
+};
 
-const result = spawnSync("npm", ["audit", "--omit=dev", "--json", ...process.argv.slice(2)], {
+// Run npm inside the target prefix directory so `npm audit` and `npm query`
+// report matching `node_modules/...` locations (npm 12 computes `audit` node
+// paths relative to cwd when `--prefix` points elsewhere).
+const npmArgs = [];
+let targetCwd = process.cwd();
+const rawArgs = process.argv.slice(2);
+for (let i = 0; i < rawArgs.length; i += 1) {
+	const arg = rawArgs[i];
+	if (arg === "--prefix" && rawArgs[i + 1]) {
+		targetCwd = resolve(rawArgs[i + 1]);
+		i += 1;
+	} else if (arg.startsWith("--prefix=")) {
+		targetCwd = resolve(arg.slice("--prefix=".length));
+	} else {
+		npmArgs.push(arg);
+	}
+}
+try {
+	targetCwd = realpathSync(targetCwd);
+} catch {}
+
+function canonicalNodeLocation(location) {
+	const normalized = String(location).replaceAll("\\", "/");
+	const index = normalized.indexOf("node_modules/");
+	return index >= 0 ? normalized.slice(index) : normalized;
+}
+
+const result = spawnSync("npm", ["audit", "--omit=dev", "--json", ...npmArgs], {
+	cwd: targetCwd,
 	encoding: "utf8",
 	shell: process.platform === "win32",
 	stdio: ["ignore", "pipe", "inherit"],
@@ -21,15 +61,42 @@ try {
 	process.exit(1);
 }
 
+// Maps each installed copy of `name` to the locations of the packages that depend on it.
+function dependentsOf(name) {
+	const query = spawnSync("npm", ["query", `#${name}`, ...npmArgs], {
+		cwd: targetCwd,
+		encoding: "utf8",
+		shell: process.platform === "win32",
+		stdio: ["ignore", "pipe", "inherit"],
+	});
+	return new Map(
+		JSON.parse(query.stdout).map((node) => [
+			canonicalNodeLocation(node.location),
+			(node.from ?? []).map(canonicalNodeLocation),
+		]),
+	);
+}
+
 const blocking = [];
 const allowed = new Set();
 for (const [name, vulnerability] of Object.entries(report.vulnerabilities ?? {})) {
-	const nodes = vulnerability.nodes ?? [];
+	const nodes = (vulnerability.nodes ?? []).map(canonicalNodeLocation);
 	// Entries whose `via` is only package names inherit an advisory listed on another entry.
 	for (const via of vulnerability.via.filter((entry) => typeof entry === "object")) {
 		const id = String(via.url ?? "").split("/").pop();
 		const exception = ALLOWED_ADVISORIES[id];
-		if (exception && nodes.length > 0 && nodes.every((node) => exception.nodes.test(node))) {
+		const dependents = exception?.dependents ? dependentsOf(name) : undefined;
+		const scoped = (node) => {
+			const from = dependents?.get(node);
+			return (
+				exception.nodes.test(node) &&
+				(!dependents ||
+					(from?.length > 0 &&
+						from.every((location) => exception.dependents.test(location)) &&
+						from.some((location) => exception.requires.test(location))))
+			);
+		};
+		if (exception && nodes.length > 0 && nodes.every(scoped)) {
 			allowed.add(`${id} (${exception.reason})`);
 		} else {
 			blocking.push(`${name}: ${via.title} ${via.url} [${via.severity}] at ${nodes.join(", ")}`);

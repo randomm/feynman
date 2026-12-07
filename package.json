@@ -1,6 +1,6 @@
 {
   "name": "@companion-ai/feynman",
-  "version": "0.5.72",
+  "version": "0.5.80",
   "description": "The open source AI research agent.",
   "license": "MIT",
   "type": "module",
@@ -44,7 +44,8 @@
     "start:dist": "node ./bin/feynman.js",
     "test": "node --import tsx --import ./tests/isolate-tmpdir.ts --test --test-concurrency=1 tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "architecture:check": "node ./scripts/check-architecture.mjs"
+    "architecture:check": "node ./scripts/check-architecture.mjs",
+    "health:verify": "node ./scripts/health-verify.mjs"
   },
   "keywords": [
     "pi-package",
@@ -79,21 +80,22 @@
   "dependencies": {
     "@clack/prompts": "^1.8.1",
     "@companion-ai/alpha-hub": "0.1.7",
-    "@earendil-works/pi-codemode": "1.6.0",
-    "@earendil-works/pi-mcp": "1.6.0",
-    "@earendil-works/pi-telemetry": "1.6.0",
+    "@earendil-works/pi-codemode": "1.8.0",
+    "@earendil-works/pi-mcp": "1.8.0",
+    "@earendil-works/pi-schema": "1.8.0",
+    "@earendil-works/pi-telemetry": "1.8.0",
     "fast-xml-parser": "5.12.1",
-    "pi-btw": "0.8.1",
+    "pi-btw": "0.9.0",
     "pi-docparser": "4.0.0",
-    "pi-subagents": "0.89.2",
+    "pi-subagents": "0.90.0",
     "pi-web-access": "0.48.0",
     "posthog-node": "^5.53.0",
     "undici": "^8.12.3"
   },
   "peerDependencies": {
-    "@earendil-works/pi-agent-core": "1.6.0",
-    "@earendil-works/pi-ai": "1.6.0",
-    "@earendil-works/pi-coding-agent": "1.6.0",
+    "@earendil-works/pi-agent-core": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-tui": "*",
     "typebox": "*"
   },

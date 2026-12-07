@@ -4,7 +4,42 @@ This file is the public release history for Feynman. Keep entries user-facing: w
 
 GitHub release notes are generated from the matching `## vX.Y.Z` section in this file.
 
-## Unreleased
+## v0.5.80 - 2026-12-06
+
+- **Strip UTF-8 BOM from settings and subagent config on startup, and harden service-tier writes.** On Windows, editing `~/.feynman/agent/settings.json` or `extensions/subagent/config.json` in Notepad or PowerShell 5.1 writes a leading UTF-8 BOM (`\uFEFF`), which caused `pi-subagents` to fail loading advertised agents when Feynman had no other setting changes to flush. Feynman now strips leading UTF-8 BOMs atomically on startup while preserving existing settings, and `/service-tier` and `feynman model tier` now accept BOM-prefixed settings files and refuse to overwrite malformed `settings.json` files instead of wiping them.
+
+## v0.5.79 - 2026-12-05
+
+- **Major internal cleanup and deduplication.** Cuts over 5,300 lines of duplicated code across the CLI, model setup/catalog, settings, telemetry, and research-tool connectors (merging the duplicated OpenAlex exact/standard modules and sharing common science-database parsing and timeout helpers) while preserving all CLI commands, tool contracts, error messages, and runtime behavior. Reduces unpacked package size and eliminates the remaining oversized-file architecture warning on `src/cli.ts`.
+
+## v0.5.78 - 2026-12-05
+
+- **Pi 1.8.0 and security audit updates.** Moves Pi and its sibling packages (including the new `@earendil-works/pi-schema` package) to 1.8.0 (`cross-spawn` 7.1.2, `minimatch` 11.0.9), clearing all `cross-spawn` advisories (`GHSA-ghv9-86vm-4v8m`, `GHSA-m6qr-m48x-3xhh`, `GHSA-w3gc-668g-rf8f`) and the prior `minimatch` advisories (`GHSA-cf2h-pxjq-68xw`, `GHSA-c859-jr93-m5j4`, `GHSA-hqmv-qgp3-jx75`), while scoping low-severity [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w) strictly to Pi 1.8.0's pinned `minimatch` 11.0.9 until Pi moves to 11.0.10+. Adds stateless MCP `2026-07-28` support, `mcp.json` schema validation, `pi.appendUsage()`, unloaded `llama.cpp` models in `/model`, automatic retries for Bedrock throttling and `upstream_error` SSE failures, and fixes for DeepSeek prompt caching, Groq optional tool arguments, Gemini 3+ thought signatures, repeated OAuth `/login` state mismatches, and Windows Git Bash command transport. Updates OpenCode Go's recommended default to `kimi-k3`.
+- **pi-btw 0.9.0.** Updates `/btw` side conversations to 0.9.0.
+
+## v0.5.77 - 2026-12-01
+
+- **Complete concurrent settings lock handling, accurate error messages, and untrusted-project isolation.** Concurrent `feynman` launches now wait out held settings locks across reads, writes (`flush`), `sessionDir`, `feynman status`, `feynman model set`, `feynman packages`, and `feynman doctor`, and serialize non-Pi settings edits under Pi's settings lock with atomic writes instead of racing unlocked `writeFileSync`. Non-JSON settings failures (`ELOCKED`, `EPERM`, `EACCES`) now report the actual lock or permission cause instead of advising users to fix JSON or delete their settings file, and untrusted project `.pi/settings.json` files can no longer override Feynman's global `sessionDir` or default model lookup.
+- **More resilient arXiv and Hugging Face lookups.** arXiv ID lookups now retry transient HTTP 429 responses up to twice (honoring `Retry-After`) and fall back to OpenAlex when both arXiv and Semantic Scholar are rate-limited. Hugging Face Hub tools now enforce a 25-second request timeout, retry transient 429 responses once, and suggest `HF_TOKEN` when unauthenticated requests hit 401/429.
+- **Clearer Claude Opus 5.5 error hints and clean retry telemetry.** Provider error hints now explain adaptive-thinking (`thinking.type.disabled`), effort-cap (`Invalid effort level`), thinking-signature, and `tool_choice` errors, and research telemetry clears stale HTTP status codes between retried attempts.
+- **Audit updates.** Scopes the new `minimatch` advisories ([GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw), [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4), [GHSA-hqmv-qgp3-jx75](https://github.com/advisories/GHSA-hqmv-qgp3-jx75)) strictly to Pi 1.7.0's pinned `11.0.3` copy, and updates the website's `minimatch` override to `11.0.10` (0 advisories).
+
+## v0.5.76 - 2026-12-01
+
+- **Many Feynman runs can start at once on one home folder.** When dozens of `feynman` processes started together, for example a batch of `feynman review` runs, some failed at startup with `Invalid Feynman settings ... Lock file is already being held. Fix the JSON or delete the file.` even though the settings file was fine. Feynman now waits up to 15 seconds for the other process to release the settings lock.
+- A new `cross-spawn` advisory ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m)) affects the 7.0.6 copy that Pi 1.7.0 pins for its own use. It only matters on Windows when a batch file is started with arguments an attacker controls. Feynman can't change Pi's copy. It will update when Pi ships a release with `cross-spawn` 7.1.0 or later.
+
+## v0.5.75 - 2026-11-28
+
+- **Pi 1.7.0.** Pi no longer reports installs, so Feynman no longer sets `PI_TELEMETRY` when you turn off Feynman's telemetry; `FEYNMAN_TELEMETRY=off` and `DO_NOT_TRACK=1` keep working for Feynman's own telemetry. An invalid `models.json` (for example `"contextWindow": "32000"`) is now reported as a warning in every mode instead of only showing up as `Model not found` or `No API key found`. On Windows, Ctrl+Break now shuts Feynman down cleanly instead of leaving the terminal in the alternate screen. GitHub Copilot keeps its prompt cache when you change the thinking level on Claude 5.x and GPT-6 models and keeps reasoning state between turns on `openai-completions` models, and Amazon Bedrock Kimi K3.1 and GLM 5.3 now follow the selected thinking level. Cloudflare's default model is now GLM-5.3 because Workers AI retired Kimi K2.6 and K2.7 Code.
+
+## v0.5.74 - 2026-11-25
+
+- **Pi 1.6.1.** More temporary provider failures are retried automatically, including Anthropic `api_error` events mid-stream, Cloudflare HTTP 525, gateway "temporarily unavailable" errors, and OpenRouter empty responses. Very long sessions (about 120k entries since the last compaction) load again instead of failing with `Maximum call stack size exceeded`. The bash tool no longer crashes Feynman when its temp folder is full or not writable, and on Windows, closing the terminal no longer leaves commands started by the bash tool running. Thinking `off` on Claude Opus 5.5 and Sonnet 5.5 through Cloudflare AI Gateway, Vercel AI Gateway, or GitHub Copilot no longer fails with HTTP 400. `/login` now flags a stored `!command` key that fails to resolve instead of showing it as configured. The old `showCacheMissNotices` setting is replaced by separate settings under Notices in `/settings`, and an existing value carries over.
+
+## v0.5.73 - 2026-11-23
+
+- **pi-subagents 0.90.0.** Finished workflows and their subagents are now deleted from disk after the 30-day retention window like other background runs, so long-running installs no longer build up tens of gigabytes of old runs. On Windows, a workflow whose final status write hits a locked file no longer crashes Feynman; the result is still delivered. Nested subagents started by a background subagent now show up in its status, and several runs of the same agent can be told apart by a short `label`.
 
 ## v0.5.72 - 2026-11-20
 
