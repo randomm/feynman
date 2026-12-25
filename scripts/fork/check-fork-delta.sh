@@ -126,7 +126,7 @@ if command -v "$wigolo_bin" >/dev/null 2>&1 || [ -x "$wigolo_bin" ]; then
 	ok "wigolo at $wigolo_bin"
 	# Native module must load under the Node that runs the wrapper.
 	prefix_dir="$HOME/.feynman/tools/wigolo"
-	if ! grep -q "podman exec" "$wigolo_bin" 2>/dev/null && [ -d "$prefix_dir/node_modules/better-sqlite3" ]; then
+	if ! grep -qE "podman exec|exec ssh" "$wigolo_bin" 2>/dev/null && [ -d "$prefix_dir/node_modules/better-sqlite3" ]; then
 		if (cd "$prefix_dir" && node -e "new (require('better-sqlite3'))(':memory:')" >/dev/null 2>&1); then
 			ok "better-sqlite3 loads under node $(node -v)"
 		else

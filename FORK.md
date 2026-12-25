@@ -274,6 +274,15 @@ That writes a wrapper which runs `podman exec wigolo wigolo ...`, so Feynman alw
 SearXNG search, LLM and cache of the running service. If the container is down, search and fetch fall
 back to parallel and research fails.
 
+**The Mac uses halo's wigolo over SSH**, because DuckDuckGo blocks the Mac and Bing sends it junk:
+
+```bash
+sh scripts/fork/install-wigolo.sh --ssh halo
+```
+
+If halo is unreachable, search and fetch fall back to parallel and research fails. To go back to a local
+copy, run the script without arguments.
+
 Known limits:
 
 - `wigolo research` synthesis runs on the B200 box. If that box is down, research fails with
