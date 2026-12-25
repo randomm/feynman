@@ -15,10 +15,10 @@ upstream exactly. See [Web backends](#web-backends-wigolo-default-parallel-fallb
 
 | | |
 |---|---|
-| Last synced | **2026-12-07** |
-| Upstream commit | `334e3265291e200bff927f5408c9a44370b9b9ef` (`main`, package version `0.5.80`) |
-| Upstream tag line | v0.5.80 |
-| Previous sync | 2026-11-23 at `2cd3681` (v0.5.72) — 14 commits of drift |
+| Last synced | **2026-12-25** |
+| Upstream commit | `6c8f1f6d0547fb6c39d9f90d2274ab6025b30b39` (`main`, package version `0.5.90`) |
+| Upstream tag line | v0.5.90 |
+| Previous sync | 2026-12-07 at `334e326` (v0.5.80) — 12 commits of drift |
 
 **Update this table on every sync.** It is the only record of where the fork sits.
 
