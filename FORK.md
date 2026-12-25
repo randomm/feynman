@@ -112,7 +112,7 @@ git diff --name-status upstream/main HEAD    # or by hand
 | `tests/web-providers.test.ts` | **LOW** | **New, fork-owned.** 25 router, classifier, argument, and limiter tests with an injected `exec`. No real backend is spawned. Runs as part of `npm test`. |
 | `scripts/fork/install-wigolo.sh` | **LOW** | **New, fork-owned.** Installs the pinned `wigolo@0.2.1`, warms its models, and writes the `~/.feynman/bin/wigolo` wrapper. |
 | `scripts/fork/check-fork-delta.sh` | **LOW** | **New, fork-owned.** Post-sync verification. |
-| `scripts/fork/gen-models-json.mjs` | **LOW** | **New, fork-owned.** Generates `~/.feynman/agent/models.json` for Nebius and Trail Openers. See below. |
+| `scripts/fork/gen-models-json.mjs` | **LOW** | **New, fork-owned.** Generates `~/.feynman/agent/models.json` for the B200 provider. See below. |
 | `extensions/research-tools.ts` | **MEDIUM** | **Two imports and two calls**: `registerParallelTools` and `registerWebTools`. Upstream adds registrations here often — it has merged cleanly so far because our lines sit in a stable alphabetical slot. |
 | `.feynman/agents/researcher.md` | **MEDIUM** | Frontmatter only: appends `parallel_search, parallel_fetch, parallel_research, feynman_web_search, feynman_web_fetch, feynman_web_research` to upstream's `tools:`. |
 | `.feynman/agents/verifier.md` | **MEDIUM** | Frontmatter only: appends `parallel_fetch, feynman_web_fetch` to upstream's `tools:`. |
@@ -255,13 +255,13 @@ sh scripts/fork/install-wigolo.sh      # under the .nvmrc Node
 
 The script installs `wigolo@0.2.1` into `~/.feynman/tools/wigolo`, runs `wigolo warmup` (a one-time
 model download), and writes `~/.feynman/bin/wigolo`. The wrapper pins the Node that built the native
-module, and points wigolo's `research` synthesis at the Trail Openers endpoint through
-`OPENAI_BASE_URL` and `WIGOLO_LLM_MODEL`. The API key is **not** handled by the fork: wigolo keeps it
-in its own keychain entry (`wigolo doctor` shows `openai configured (keychain)`).
+module, and points wigolo's `research` synthesis at the B200 endpoint (`mistral-5-nano`), using
+`B200_TOKEN` as the key. A different `OPENAI_BASE_URL` in the environment is respected, key included.
+Without `B200_TOKEN`, wigolo falls back to `OPENAI_API_KEY` or its own keychain entry.
 
 Known limits:
 
-- `wigolo research` synthesis runs on the Trail Openers box. If that box is down, research fails with
+- `wigolo research` synthesis runs on the B200 box. If that box is down, research fails with
   `upstream_error` and there is no automatic fallback. Use `provider:"parallel"` deliberately.
 - Concurrent wigolo processes share one SQLite cache. `SQLITE_BUSY` gets one retry and then falls back.
 - The `sampling_supported` field in wigolo's payload reports MCP client sampling, not LLM availability.
@@ -336,48 +336,23 @@ side wholesale would delete them and quietly reduce the agent's capability.
 
 ---
 
-## Custom Model Providers (Nebius + Trail Openers)
+## Custom Model Provider (B200)
 
 This lives in `~/.feynman/agent/models.json`, **outside the repo** — so it is not part of the
 fork delta, but it *is* wiped along with the rest of `~/.feynman/` on a bad day. Regenerate with:
 
 ```bash
 node scripts/fork/gen-models-json.mjs
-feynman model list          # expect 13 nebius/* + 1 trailopeners-h100/*
+feynman model list          # expect b200/mistral-5-nano
 ```
 
-The script is idempotent, backs up any existing file, and writes keys as `$NEBIUS_API_KEY` /
-`$TRAIL_OPENERS_LLM_KEY` **references** — no secret is ever written to disk. It needs
-`node_modules/` installed (it reads Pi's model catalogue from there).
+The script replaces the whole file, after backing up the existing one to `models.json.bak`. It writes
+the key as a `$B200_TOKEN` **reference** — no secret is ever written to disk.
 
-Two things worth knowing:
-
-- **Nebius has two endpoints.** `api.tokenfactory.nebius.com` (global) serves 28 models;
-  `api.tokenfactory.eu-west2.nebius.com` serves exactly one (`Kimi-K3`), because that model is
-  hosted in `eu-west2`. The generator uses the global endpoint. Model names embed the region
-  (e.g. *"GLM-5.1 (Nebius eu-north1)"*) so data residency is visible in the picker — most of the
-  roster is `eu-north1`, with some in `uk-south1` and `us-central1`.
-- **Trail Openers models come from the live server, with thinking OFF.** The model list and
-  context window are read from `/v1/models` (vLLM reports `max_model_len`), so a box migration —
-  e.g. Qwen3.6 → Qwen3.8 — is picked up by re-running the generator; no code edit needed. Entries
-  are written with `reasoning: false`, matching the hand-maintained Pi config at
-  `~/.pi/agent/models.json`. That parity is also a correctness requirement, because of a
-  **bug in the served model**: it rejects `reasoning_effort: "high"` while accepting
-  `low` / `medium` / `xhigh` (*"Supported types are xhigh (default), medium, and low"*).
-  Feynman's researcher agent runs at `thinking: high`, so enabling reasoning without a
-  workaround would fail every research delegation against this box. With `reasoning: false`
-  Pi never sends the parameter — verified by a delegation that ran as
-  `…Qwen3.8-27B-FP8:high` and exited 0.
-
-  This is a **model-side defect, not an endpoint policy**, so re-check it after each box
-  migration — a future model may accept `high` and need no special handling. If thinking is
-  ever wanted here before then, do *not* flip `reasoning` on its own: add
-  `thinkingLevelMap: { high: "xhigh" }` to remap the single broken level (Pi's
-  `ThinkingLevelMap` maps pi thinking levels to provider values).
-- **Nebius's API exposes no metadata** — `/v1/models` returns ids only, and there is no
-  per-model detail endpoint. Pricing and context come from
-  `tokenfactory.nebius.com/api/public/models_info` (an undocumented endpoint referenced by their
-  pricing page). If that ever disappears, the generator fails loudly rather than writing zeros.
+The entry is hand-written in the script. The server's `/v1/models` lists ids but no context window,
+so there is nothing to read live. Update `B200_PROVIDER` when the served model changes, and keep it in
+line with `~/.pi/agent/models.json`. Check what the server really runs from the `model` field of a chat
+response: it answers requests for an old model name with the current model, without an error.
 
 ## Hazards
 
