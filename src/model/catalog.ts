@@ -8,15 +8,28 @@ export type ProviderStatus = { id: string; label: string; supportedModels: numbe
 export type ModelStatusSnapshot = { current?: string; currentValid: boolean; recommended?: string; recommendationReason?: string; availableModels: string[]; providers: ProviderStatus[]; guidance: string[] };
 
 const PRO_CLASS_MODEL_PATTERN = /(?:^|[-_.:/])pro(?:$|[-_.:/])/i;
-const NON_PREMIUM_PRO_MODEL_IDS = new Set(["accounts/fireworks/models/deepseek-v4-pro", "deepseek-ai/deepseek-v4-pro", "deepseek/deepseek-v4-pro", "deepseek-v4-pro"]);
+const NON_PREMIUM_PRO_MODEL_IDS = new Set([
+	"accounts/fireworks/models/deepseek-v4-pro",
+	"accounts/fireworks/models/deepseek-v4-pro-0813",
+	"deepseek-ai/deepseek-v4-pro",
+	"deepseek-ai/deepseek-v4-pro-0813",
+	"deepseek/deepseek-v4-pro",
+	"deepseek/deepseek-v4-pro-0813",
+	"deepseek-v4-pro",
+	"deepseek-v4-pro-0813",
+	"solar-pro-4",
+	"solar-pro-4-contributor",
+	"upstage/solar-pro-4",
+	"upstage/solar-pro-4-contributor",
+]);
 const PROVIDER_LABELS: Record<string, string> = {
 	anthropic: "Anthropic", openai: "OpenAI", "openai-codex": "OpenAI Codex", openrouter: "OpenRouter", google: "Google",
-	"google-gemini-cli": "Google Gemini CLI", zai: "Z.AI / GLM", minimax: "MiniMax", "minimax-cn": "MiniMax (China)",
-	"github-copilot": "GitHub Copilot", "vercel-ai-gateway": "Vercel AI Gateway", opencode: "OpenCode", "opencode-go": "OpenCode Go",
+	"google-ai-ultra": "Google AI Ultra", "google-gemini-cli": "Google Gemini CLI", zai: "Z.AI / GLM", minimax: "MiniMax", "minimax-cn": "MiniMax (China)",
+	"github-copilot": "GitHub Copilot", "vercel-ai-gateway": "Vercel AI Gateway", opencode: "OpenCode", "opencode-go": "OpenCode Go", radius: "Radius",
 	"kimi-coding": "Kimi / Moonshot", xai: "xAI", groq: "Groq", mistral: "Mistral", cerebras: "Cerebras",
 	huggingface: "Hugging Face", "amazon-bedrock": "Amazon Bedrock", azure: "Azure OpenAI", litellm: "LiteLLM Proxy",
 };
-const PROVIDER_SORT_ORDER = ["anthropic", "openai", "openai-codex", "opencode", "opencode-go", "google", "openrouter", "zai", "kimi-coding", "minimax", "minimax-cn", "github-copilot", "vercel-ai-gateway"];
+const PROVIDER_SORT_ORDER = ["anthropic", "openai", "openai-codex", "opencode", "opencode-go", "radius", "google", "google-ai-ultra", "openrouter", "zai", "kimi-coding", "minimax", "minimax-cn", "github-copilot", "vercel-ai-gateway"];
 const GPT_SUFFIX_RANK: Record<string, number> = { terra: 0, "chat-latest": 2, "codex-max": 3, codex: 4, "codex-mini": 8, luna: 9, mini: 9, nano: 10 };
 
 const modelSpec = (m: ModelRecord) => `${m.provider}/${m.id}`;
@@ -31,6 +44,9 @@ const RESEARCH_MODEL_PREFERENCES: ResearchModelPreference[] = [
 	familyModel("opencode", /^claude-opus-\d+(?:-\d+)*$/i, "newest OpenCode Zen Claude Opus model for source-heavy research work"),
 	familyModel("opencode", /^claude-sonnet-\d+(?:-\d+)*$/i, "newest OpenCode Zen Claude Sonnet model for iterative research work"),
 	familyModel("opencode", /^gpt-\d+(?:\.\d+)*(?:-.+)?$/i, "newest OpenCode Zen GPT fallback when direct OpenAI access is unavailable"),
+	familyModel("radius", /^claude-opus-\d+(?:-\d+)*$/i, "newest Radius Claude Opus model for source-heavy research work"),
+	familyModel("radius", /^claude-sonnet-\d+(?:-\d+)*$/i, "newest Radius Claude Sonnet model for iterative research work"),
+	familyModel("radius", /^gpt-\d+(?:\.\d+)*(?:-.+)?$/i, "newest Radius GPT fallback when direct OpenAI access is unavailable"),
 	familyModel("github-copilot", /^claude-opus-\d+(?:[.-]\d+)*$/i, "newest Claude Opus model available through GitHub Copilot"),
 	familyModel("github-copilot", /^claude-sonnet-\d+(?:[.-]\d+)*$/i, "newest Claude Sonnet model available through GitHub Copilot"),
 	familyModel("github-copilot", /^gpt-\d+(?:\.\d+)*(?:-.+)?$/i, "newest GPT model available through GitHub Copilot"),
@@ -38,11 +54,14 @@ const RESEARCH_MODEL_PREFERENCES: ResearchModelPreference[] = [
 	exactModel("opencode/minimax-m2.7", "good OpenCode Zen fallback for source-heavy research work"),
 	exactModel("opencode-go/kimi-k3", "recommended OpenCode Go model for coding and research work"),
 	exactModel("opencode-go/kimi-k2.7-code", "recommended OpenCode Go model for coding and research work"),
+	exactModel("opencode-go/minimax-m4", "good OpenCode Go fallback for source-heavy research work"),
 	exactModel("opencode-go/minimax-m3", "good OpenCode Go fallback for source-heavy research work"),
 	exactModel("opencode-go/qwen3.7-max", "good OpenCode Go fallback for source-heavy research work"),
 	exactModel("opencode-go/glm-5.1", "good OpenCode Go fallback for GLM-backed research work"),
 	exactModel("opencode-go/minimax-m2.7", "good OpenCode Go fallback for MiniMax-backed research work"),
 	familyModel("openrouter", /^openai\/gpt-\d+(?:\.\d+)*(?:-.+)?$/i, "newest OpenRouter OpenAI GPT fallback when direct OpenAI access is unavailable"),
+	exactModel("minimax/MiniMax-M4", "MiniMax flagship for research synthesis"),
+	exactModel("minimax-cn/MiniMax-M4", "MiniMax flagship for research synthesis"),
 	exactModel("minimax/MiniMax-M3", "good fallback when MiniMax is the available research model"),
 	exactModel("minimax/MiniMax-M3.1-Flash", "fast MiniMax fallback when MiniMax is the available research model"),
 	exactModel("minimax/MiniMax-M2.7", "good fallback when MiniMax is the available research model"),
@@ -76,7 +95,7 @@ function currentFamilyPreference(model: ModelRecord): CurrentFamilyPreference | 
 		};
 	}
 	const gpt = /^(?:openai\/)?gpt-(\d+(?:\.\d+)*)(?:-(.+))?$/i.exec(model.id);
-	if (gpt && ((model.provider === "openrouter" && model.id.toLowerCase().startsWith("openai/")) || (!model.id.includes("/") && ["openai", "openai-codex", "opencode", "github-copilot"].includes(model.provider)))) {
+	if (gpt && ((model.provider === "openrouter" && model.id.toLowerCase().startsWith("openai/")) || (!model.id.includes("/") && ["openai", "openai-codex", "opencode", "radius", "github-copilot"].includes(model.provider)))) {
 		const suffix = gpt[2]?.toLowerCase();
 		return {
 			family: model.provider === "openrouter" ? "openrouter/openai-gpt" : `${model.provider}/gpt`,
@@ -85,8 +104,17 @@ function currentFamilyPreference(model: ModelRecord): CurrentFamilyPreference | 
 			reason: model.provider === "openrouter" ? "newest OpenRouter OpenAI GPT fallback when direct OpenAI access is unavailable" : model.provider === "openai" ? "newest authenticated OpenAI GPT model for research synthesis" : "newest authenticated GPT model exposed through this provider",
 		};
 	}
+	const isGeminiProvider = model.provider === "google" || model.provider === "google-ai-ultra" || model.provider === "opencode" || model.provider === "radius";
+	if (isGeminiProvider && /^gemini-helium$/i.test(model.id)) {
+		return {
+			family: `${model.provider}/gemini`,
+			version: [4, 1],
+			qualityRank: 4,
+			reason: "newest authenticated non-Pro Gemini model for broad research work",
+		};
+	}
 	const gemini = /^gemini-(\d+(?:\.\d+)*)(?:-(.+))?$/i.exec(model.id);
-	if (gemini && (model.provider === "google" || model.provider === "opencode")) {
+	if (gemini && isGeminiProvider) {
 		const s = gemini[2]?.toLowerCase();
 		return {
 			family: `${model.provider}/gemini`,

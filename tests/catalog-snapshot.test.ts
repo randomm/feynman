@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { buildModelStatusSnapshotFromRecords, isProClassModelSpec } from "../src/model/catalog.js";
+import { buildModelStatusSnapshotFromRecords, getSupportedModelRecords, isProClassModelSpec } from "../src/model/catalog.js";
+import { resolveModelProviderForCommand } from "../src/model/commands.js";
 
 test("buildModelStatusSnapshotFromRecords returns empty guidance when model is set and valid", () => {
 	const snapshot = buildModelStatusSnapshotFromRecords(
@@ -80,12 +84,21 @@ test("DeepSeek V4 Pro IDs remain available while genuine premium Pro models stay
 		"baseten/deepseek-ai/DeepSeek-V4-Pro",
 		"fireworks/accounts/fireworks/models/deepseek-v4-pro",
 		"openrouter/deepseek/deepseek-v4-pro",
+		"deepseek/deepseek-v4-pro-0813",
+		"baseten/deepseek-ai/DeepSeek-V4-Pro-0813",
+		"huggingface/deepseek-ai/DeepSeek-V4-Pro-0813",
+		"openrouter/deepseek/deepseek-v4-pro-0813",
+		"qwen-token-plan/deepseek-v4-pro-0813",
+		"upstage/solar-pro-4",
+		"openrouter/upstage/solar-pro-4",
+		"openrouter/upstage/solar-pro-4-contributor",
 	]) {
 		assert.equal(isProClassModelSpec(spec), false, spec);
 	}
 	assert.equal(isProClassModelSpec("google/gemini-3.1-pro"), true);
 	assert.equal(isProClassModelSpec("openai/o1-pro"), true);
 	assert.equal(isProClassModelSpec("vendor/not-deepseek-v4-pro"), true);
+	assert.equal(isProClassModelSpec("vendor/not-solar-pro-4"), true);
 	const previousBypass = process.env.FEYNMAN_ALLOW_PRO_MODELS;
 	try {
 		process.env.FEYNMAN_ALLOW_PRO_MODELS = "google/gemini-3.1-pro";
@@ -270,25 +283,118 @@ test("buildModelStatusSnapshotFromRecords sorts OpenCode providers with first-cl
 	]);
 });
 
-test("buildModelStatusSnapshotFromRecords prefers MiniMax M3 over M3.1 Flash and M2.7", () => {
+test("buildModelStatusSnapshotFromRecords prefers MiniMax M4 over M3, M3.1 Flash, and M2.7", () => {
 	const snapshot = buildModelStatusSnapshotFromRecords(
 		[
 			{ provider: "minimax", id: "MiniMax-M2.7" },
 			{ provider: "minimax", id: "MiniMax-M3" },
 			{ provider: "minimax", id: "MiniMax-M3.1-Flash" },
+			{ provider: "minimax", id: "MiniMax-M4" },
 		],
 		[
 			{ provider: "minimax", id: "MiniMax-M2.7" },
 			{ provider: "minimax", id: "MiniMax-M3" },
 			{ provider: "minimax", id: "MiniMax-M3.1-Flash" },
+			{ provider: "minimax", id: "MiniMax-M4" },
 		],
 		undefined,
 	);
 
-	assert.equal(snapshot.availableModels[0], "minimax/MiniMax-M3");
-	assert.equal(snapshot.availableModels[1], "minimax/MiniMax-M3.1-Flash");
-	assert.equal(snapshot.availableModels[2], "minimax/MiniMax-M2.7");
-	assert.equal(snapshot.recommended, "minimax/MiniMax-M3");
+	assert.equal(snapshot.availableModels[0], "minimax/MiniMax-M4");
+	assert.equal(snapshot.availableModels[1], "minimax/MiniMax-M3");
+	assert.equal(snapshot.availableModels[2], "minimax/MiniMax-M3.1-Flash");
+	assert.equal(snapshot.availableModels[3], "minimax/MiniMax-M2.7");
+	assert.equal(snapshot.recommended, "minimax/MiniMax-M4");
+});
+
+test("buildModelStatusSnapshotFromRecords labels Google AI Ultra and prefers Gemini 4 over Flash-Lite", () => {
+	const models = [
+		{ provider: "google-ai-ultra", id: "gemini-3.5-flash-lite" },
+		{ provider: "google-ai-ultra", id: "gemini-4-carbon" },
+		{ provider: "google-ai-ultra", id: "gemini-4-neon" },
+	];
+	const snapshot = buildModelStatusSnapshotFromRecords(models, models, undefined);
+
+	assert.equal(snapshot.providers[0]?.id, "google-ai-ultra");
+	assert.equal(snapshot.providers[0]?.label, "Google AI Ultra");
+	assert.match(snapshot.recommended ?? "", /^google-ai-ultra\/gemini-4-/);
+	assert.equal(snapshot.availableModels[snapshot.availableModels.length - 1], "google-ai-ultra/gemini-3.5-flash-lite");
+});
+
+test("buildModelStatusSnapshotFromRecords labels Radius and prefers Claude Opus over Haiku", () => {
+	const models = [
+		{ provider: "radius", id: "claude-haiku-4-5" },
+		{ provider: "radius", id: "gpt-6.1-terra" },
+		{ provider: "radius", id: "claude-sonnet-5-5" },
+		{ provider: "radius", id: "claude-opus-5-5" },
+	];
+	const snapshot = buildModelStatusSnapshotFromRecords(models, models, undefined);
+
+	assert.equal(snapshot.providers[0]?.id, "radius");
+	assert.equal(snapshot.providers[0]?.label, "Radius");
+	assert.equal(snapshot.recommended, "radius/claude-opus-5-5");
+	assert.deepEqual(snapshot.availableModels, [
+		"radius/claude-opus-5-5",
+		"radius/claude-sonnet-5-5",
+		"radius/gpt-6.1-terra",
+		"radius/claude-haiku-4-5",
+	]);
+});
+
+test("buildModelStatusSnapshotFromRecords prefers Gemini Helium over Gemini 4 and Flash-Lite on Google AI Ultra and Google", () => {
+	const ultraModels = [
+		{ provider: "google-ai-ultra", id: "gemini-3.5-flash-lite" },
+		{ provider: "google-ai-ultra", id: "gemini-4-carbon" },
+		{ provider: "google-ai-ultra", id: "gemini-4-hydrogen" },
+		{ provider: "google-ai-ultra", id: "gemini-4-neon" },
+		{ provider: "google-ai-ultra", id: "gemini-helium" },
+	];
+	const ultraSnapshot = buildModelStatusSnapshotFromRecords(ultraModels, ultraModels, undefined);
+
+	assert.equal(ultraSnapshot.recommended, "google-ai-ultra/gemini-helium");
+	assert.equal(ultraSnapshot.availableModels[0], "google-ai-ultra/gemini-helium");
+	assert.equal(ultraSnapshot.availableModels[ultraSnapshot.availableModels.length - 1], "google-ai-ultra/gemini-3.5-flash-lite");
+
+	const googleModels = [
+		{ provider: "google", id: "gemini-3.5-flash-lite" },
+		{ provider: "google", id: "gemini-4-neon" },
+		{ provider: "google", id: "gemini-helium" },
+	];
+	const googleSnapshot = buildModelStatusSnapshotFromRecords(googleModels, googleModels, undefined);
+	assert.equal(googleSnapshot.recommended, "google/gemini-helium");
+	assert.deepEqual(googleSnapshot.availableModels, [
+		"google/gemini-helium",
+		"google/gemini-4-neon",
+		"google/gemini-3.5-flash-lite",
+	]);
+});
+
+test("buildModelStatusSnapshotFromRecords prefers Claude Opus 5.6 over Opus 5.5 and Sonnet 5.6", () => {
+	const models = [
+		{ provider: "anthropic", id: "claude-sonnet-5-6" },
+		{ provider: "anthropic", id: "claude-opus-5-5" },
+		{ provider: "anthropic", id: "claude-opus-5-6" },
+	];
+	const snapshot = buildModelStatusSnapshotFromRecords(models, models, undefined);
+	assert.equal(snapshot.recommended, "anthropic/claude-opus-5-6");
+	assert.deepEqual(snapshot.availableModels, [
+		"anthropic/claude-opus-5-6",
+		"anthropic/claude-opus-5-5",
+		"anthropic/claude-sonnet-5-6",
+	]);
+});
+
+test("Pi 1.11.0 exposes Claude 5.6, Gemini Helium, and GPT-6.3 Astra and resolves radius OAuth login", async () => {
+	const authPath = join(mkdtempSync(join(tmpdir(), "feynman-cat-auth-")), "auth.json");
+	writeFileSync(authPath, "{}\n", "utf8");
+	const supported = new Set((await getSupportedModelRecords(authPath)).map((m) => `${m.provider}/${m.id}`));
+	assert.equal(supported.has("anthropic/claude-opus-5-6"), true);
+	assert.equal(supported.has("anthropic/claude-sonnet-5-6"), true);
+	assert.equal(supported.has("google/gemini-helium"), true);
+	assert.equal(supported.has("google-ai-ultra/gemini-helium"), true);
+	assert.equal(supported.has("openai/gpt-6.3-astra"), true);
+	assert.equal(supported.has("openai-codex/gpt-6.3-astra"), true);
+	assert.deepEqual(await resolveModelProviderForCommand(authPath, "radius"), { kind: "oauth", id: "radius" });
 });
 
 test("buildModelStatusSnapshotFromRecords sets currentValid false when current model is not in available list", () => {

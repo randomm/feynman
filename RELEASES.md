@@ -4,6 +4,54 @@ This file is the public release history for Feynman. Keep entries user-facing: w
 
 GitHub release notes are generated from the matching `## vX.Y.Z` section in this file.
 
+## v0.5.90 - 2026-12-24
+
+- **Retraction and correction notices.** Crossref results from `feynman_science_database_search` now include `updatedBy`, `updateTo`, and `isRetracted`, OpenAlex duplicate-DOI claimants expose `isRetracted`, and the `verifier` agent checks each cited DOI in Crossref and OpenAlex for retractions, withdrawals, removals, and corrections. Thanks to @theopsall (#410).
+- **Consistent DOI lookups across Crossref, OpenAlex, and preprints.** Crossref DOI queries now fetch `/works/{doi}` directly instead of running a text search that could return unrelated records, and copied DOI forms (percent-encoded `doi.org` links and trailing sentence punctuation) are handled consistently across Crossref, OpenAlex (without falling back to Semantic Scholar text search on lookup errors), and bioRxiv/medRxiv.
+- **Security and audit cleanup.** Updates `hono`, `postcss-selector-parser`, and `defuddle`'s transitive `domutils` in the lockfiles, and scopes the remaining `domutils` advisories strictly to `pi-web-access` 0.49.0's `linkedom`/`defuddle` paths (#412).
+
+## v0.5.89 - 2026-12-22
+
+- **Pi 1.11.0 and Gemini Helium ranking.** Updates Pi and its sibling packages to 1.11.0, adding Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) on Anthropic, Gemini Helium (`gemini-helium`) as the Google AI Ultra plan default, decision and image model declarations in `models.json`, Radius default model selection and `(sub)` / `(payg)` footer billing status, clickable `file://` Markdown links (`markdown.showLinkUrls`), plain-path `@` file completion that preserves leading `@` and Unicode spaces in file tools, and significantly faster long-transcript streaming and long-prompt editing. Updates Feynman's Gemini model ranking so `gemini-helium` is recommended ahead of `gemini-4-*` and `gemini-3.5-flash-lite` on Google AI Ultra and Google instead of falling back alphabetically behind `gemini-3.5-flash-lite`.
+- **pi-btw 0.11.1.** Updates `/btw` side conversations to 0.11.1, cloning seeded parent messages when child extensions are loaded so `/btw` extensions cannot mutate the main session's in-memory messages.
+- **Security and audit cleanup.** Updates `undici` to `^8.14.1` and removes the resolved `minimatch` audit exception ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)) now that Pi 1.11.0 pins `minimatch` `11.0.13`.
+
+## v0.5.88 - 2026-12-21
+
+- **pi-subagents 0.91.0.** Updates subagent orchestration to 0.91.0, replacing the single monolithic `subagent` tool and bundled skill with nine smaller core tools (`subagent`, `subagent_workflow`, `subagent_wait`, `subagent_status`, `subagent_agents`, `subagent_steer`, `subagent_resume`, `subagent_stop`, and `subagent_reply`) that use under a third of the prompt context once delegating while loading rare features via Pi's tool search. Background runs in interactive sessions no longer time out at 30 minutes (sending periodic check-ins instead), `/session` splits subagent spend by provider and model on Pi 1.10, `subagent_status` reports child context usage, and multi-window locks, spawn budgets, result delivery, MCP server readiness, and stuck-tool loops are hardened. Updates Feynman's system prompt, `/deepresearch`, `/lit`, `/summarize`, `/tools` discovery, workflow telemetry (`subagent_calls`), and docs to use `subagent_workflow` (`file` + `options.globalConcurrencyLimit`) and `subagent_wait` in place of the removed `subagent({ workflow })` and `bg_wait` shapes.
+
+## v0.5.87 - 2026-12-20
+
+- **Allow Upstage Solar Pro 4 and DeepSeek V4 Pro 0813 models.** Adds the exact non-premium open-weight model IDs (`upstage/solar-pro-4`, `upstage/solar-pro-4-contributor`, and `deepseek-v4-pro-0813` variants) to Feynman's non-premium allowlist so they are no longer rejected by the Pro-class model filter while genuine premium Pro tiers stay blocked.
+
+## v0.5.86 - 2026-12-20
+
+- **pi-web-access 0.49.0.** Updates web search and page fetching to 0.49.0, fixing Gemini Web search after Google's December Gemini update, `fetch_content` answer mode (`@earendil-works/pi-ai` resolution), first-request DuckDuckGo bot blocks, DeepSeek `/login deepseek` credential reuse, session-resume web tool activation, in-memory fetched-page growth, and proxy credential exposure on curl command lines, while dropping the 5 MB demo video from the installed package. Adds local PDF reading in `fetch_content`, custom search providers (`customSearchProviders`) and custom page readers (`customFetchProviders`) in `~/.feynman/agent/web-search.json`, `web_search` `objective` ranking, `exaSearchType`, and retrieval-only mode (`PI_WEB_ACCESS_RETRIEVAL_ONLY=1`). Syncs `feynman search set`, `feynman search status`, and `feynman doctor` with the 14 removed built-in SERP reseller providers (`serper`, `serpapi`, `serply`, `searchapi`, `serpbase`, `autom`, `cloro`, `xcrawl`, `serpdive`, `search1api`, `outcrawl`, `sofya`, `specstream`, and `brightdata` SERP) while accepting and displaying any provider defined under `customSearchProviders`.
+- **pi-btw 0.11.0.** Updates `/btw` side conversations to 0.11.0, adding `Alt+h` to toggle the overlay between window height and full height in place (preserving draft text, cursor, scroll position, and slash completion), adding `PI_BTW_WIDTH_KEYS` and `PI_BTW_HEIGHT_KEYS` alongside `PI_BTW_FOCUS_KEYS` with strict shortcut validation and focus/width/height conflict precedence, and updating the footer hint line to reflect the active toggle keys.
+- **Website security update.** Updates the docs site's `vite` override to `8.4.4`, resolving critical advisory [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
+
+## v0.5.85 - 2026-12-15
+
+- **pi-btw 0.10.1.** Updates `/btw` side conversations to 0.10.1, fixing doubled backslashes in tool call argument previews and skipping redundant hidden transcript widget rebuilds on every streamed event.
+
+## v0.5.84 - 2026-12-14
+
+- **Preserve subsections and wrapped prose in focused `alpha_get_paper` reads.** Fixes Markdown section extraction in `alpha_get_paper` so requesting a section such as `results` keeps nested subheadings (for example `### 3.1 Retrieval benchmark`), wrapped English prose, ordered lists, and fenced code blocks containing heading-like lines until the next peer section or end-matter boundary, instead of marking the section missing and falling back to the full paper with bibliography. Thanks to @ReLHHH (#400).
+
+## v0.5.83 - 2026-12-13
+
+- **Pi 1.10.0 and Radius model ranking.** Updates Pi and its sibling packages to 1.10.0 (including 1.9.1), adding GPT-6.3 Astra (`gpt-6.3-astra`) on `openai` and `openai-codex`, Radius memberships (`/login radius` and `RADIUS_API_KEY`), chat-template thinking levels for `llama.cpp`, faster long-transcript rendering and non-ASCII wrapping in regular mode, non-blocking pending MCP namespaces in codemode (`pi.registerPendingNamespace()`), and fixes for stale `model` system-prompt sections after model switches, symlinked `AGENTS.md` / extension deduplication, exported session cost totals, and stdio MCP shutdown hangs. Adds Radius provider labeling, `RADIUS_API_KEY` login hints, and research model ranking so Radius accounts recommend `radius/claude-opus-5-5` instead of falling back alphabetically to `radius/claude-haiku-4-5`.
+- **pi-btw 0.10.0.** Updates `/btw` side conversations to 0.10.0, adding foldable thinking blocks (`ctrl+t` or click in fullscreen, following `hideThinkingBlock`) and foldable tool results (`ctrl+o` or click in fullscreen, with a 5-row preview and the main session's 2000-line / 50 KB output cap).
+
+## v0.5.82 - 2026-12-10
+
+- **Pi 1.9.0, MiniMax M4, and Google AI Ultra support.** Updates Pi and its sibling packages to 1.9.0, adding Google AI Ultra plan sign-in (`/login google-ai-ultra` for Gemini 4 Hydrogen, Neon, Carbon, and Gemini 3.5 Flash-Lite), codemode `api()` lookup with a shorter tool description and `codemode` system prompt section, ranked and labelled `/model` entries for `llama.cpp` and custom providers, `pi.getAllTools()` `outputSchema`, and fixes for `LLAMA_BASE_URL` catalog refresh, invalid `keybindings.json` warnings, and MCP stdio/OAuth edge cases. Recommends MiniMax M4 when authenticated with global (`minimax`) or China (`minimax-cn`) MiniMax accounts (thanks to @octo-patch, #396), and adds `opencode-go/minimax-m4` and `google-ai-ultra` Gemini 4 preference ranking.
+- **Security audit updates.** Updates `defuddle`'s transitive `css-what` to `8.1.0` in the lockfile, overrides the website's `css-select`/`css-what` to `7.0.0`/`8.1.0` and strictly scopes moderate `css-what` advisories ([GHSA-4x64-245j-54h4](https://github.com/advisories/GHSA-4x64-245j-54h4), [GHSA-2xp8-p559-r942](https://github.com/advisories/GHSA-2xp8-p559-r942), [GHSA-9j36-46c5-8qff](https://github.com/advisories/GHSA-9j36-46c5-8qff)) to `pi-web-access` 0.48.0's `linkedom` 0.16.x (`css-select` 5.2.2 -> `css-what` 6.2.2) until `pi-web-access` updates `linkedom` to 0.18.13+, while retaining Pi 1.9.0's pinned `minimatch` 11.0.9 scope ([GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w)).
+
+## v0.5.81 - 2026-12-09
+
+- **Fix CLI telemetry command/subcommand parity and clean up `.env.example`.** Derives telemetry's default command list directly from `metadata/commands.mjs` (so `feynman mcp` is recognized), allowlists `feynman packages remove` (`rm`/`uninstall`), `feynman mcp` subcommands (`add`, `remove`, `list`, `login`, `logout`, `help`), and `feynman model help`, and handles `--tui-mode`, `--session`, `--fork`, `--export`, and `-p`/`-h`/`-v` cleanly without leaking flag values into command detection. Removes the obsolete `FEYNMAN_FETCH_CACHE_DIR` and `PI_OTEL_CAPTURE_CONTENT` entries from `.env.example` and lists `FEYNMAN_SERVICE_TIER`. Thanks to @mennanov (#394).
+
 ## v0.5.80 - 2026-12-06
 
 - **Strip UTF-8 BOM from settings and subagent config on startup, and harden service-tier writes.** On Windows, editing `~/.feynman/agent/settings.json` or `extensions/subagent/config.json` in Notepad or PowerShell 5.1 writes a leading UTF-8 BOM (`\uFEFF`), which caused `pi-subagents` to fail loading advertised agents when Feynman had no other setting changes to flush. Feynman now strips leading UTF-8 BOMs atomically on startup while preserving existing settings, and `/service-tier` and `feynman model tier` now accept BOM-prefixed settings files and refuse to overwrite malformed `settings.json` files instead of wiping them.

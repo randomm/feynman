@@ -32,9 +32,9 @@ const MODEL_ENV_KEYS = [
 	"GOOGLE_API_KEY",
 	"GEMINI_API_KEY",
 	"OPENROUTER_API_KEY",
-	"OPENCODE_API_KEY",
-	"OPENCODE_ZEN_API_KEY",
+	"OPENCODE_API_KEY", "OPENCODE_ZEN_API_KEY", "RADIUS_API_KEY",
 	"MINIMAX_API_KEY",
+	"MINIMAX_CN_API_KEY",
 	"KIMI_API_KEY",
 ];
 
@@ -98,7 +98,7 @@ test("chooseRecommendedModel prefers the strongest authenticated research model"
 
 	const recommendation = await chooseRecommendedModel(authPath);
 
-	assert.equal(recommendation?.spec, "anthropic/claude-opus-5-5");
+	assert.equal(recommendation?.spec, "anthropic/claude-opus-5-6");
 });
 
 test("chooseRecommendedModel prefers the newest OpenAI GPT exposed by Pi", async () => {
@@ -321,7 +321,7 @@ test("chooseRecommendedModel prefers OpenCode Zen Claude when OpenCode is the au
 
 		const recommendation = await chooseRecommendedModel(authPath);
 
-		assert.equal(recommendation?.spec, "opencode/claude-opus-5-5");
+		assert.equal(recommendation?.spec, "opencode/claude-opus-5-6");
 	});
 });
 
@@ -595,17 +595,19 @@ test("buildModelStatusSnapshotFromRecords flags an invalid current model and sug
 	assert.ok(snapshot.guidance.some((line) => line.includes("Configured default model is unavailable")));
 });
 
-test("chooseRecommendedModel prefers MiniMax M3 when that is the authenticated provider", async () => {
-	await withoutModelEnv(async () => {
-		const authPath = createAuthPath({
-			minimax: { type: "api_key", key: "minimax-test-key" },
+for (const [provider, cred, expected] of [
+	["minimax", { type: "api_key", key: "minimax-test-key" }, /^minimax\/MiniMax-M4$/],
+	["minimax-cn", { type: "api_key", key: "minimax-test-key" }, /^minimax-cn\/MiniMax-M4$/],
+	["google-ai-ultra", { type: "oauth", access: "test-access", refresh: "test-refresh", expires: Date.now() + 3_600_000 }, /^google-ai-ultra\/gemini-helium$/],
+	["radius", { type: "api_key", key: "radius-test-key" }, /^radius\/claude-opus-5-5$/],
+] as const) {
+	test(`chooseRecommendedModel selects flagship model when authenticated with ${provider}`, async () => {
+		await withoutModelEnv(async () => {
+			const recommendation = await chooseRecommendedModel(createAuthPath({ [provider]: cred }));
+			assert.match(recommendation?.spec ?? "", expected);
 		});
-
-		const recommendation = await chooseRecommendedModel(authPath);
-
-		assert.equal(recommendation?.spec, "minimax/MiniMax-M3");
 	});
-});
+}
 
 test("chooseRecommendedModel prefers kimi-for-coding when Kimi Coding is the authenticated provider", async () => {
 	await withoutModelEnv(async () => {

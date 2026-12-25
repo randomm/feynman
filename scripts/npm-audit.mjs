@@ -7,17 +7,47 @@ import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 
 // Advisories that cannot be fixed here, with why and what removes each.
-// Pi 1.8.0 pins minimatch 11.0.9 exactly. `dependents` keeps this copy allowed
+// Pi 1.11.0 pins semver 7.8.5 exactly. `dependents` keeps this copy allowed
 // only while Pi's pin is why it is installed. Remove once Pi releases with
-// minimatch >= 11.0.10.
-const PINNED_MINIMATCH = {
-	reason: "minimatch 11.0.9 pinned by Pi 1.8.0",
-	nodes: /(^|\/)node_modules\/(@earendil-works\/pi-coding-agent\/node_modules\/)?minimatch$/,
+// semver >= 7.8.6.
+const PINNED_SEMVER = {
+	reason: "semver 7.8.5 pinned by Pi 1.11.0",
+	nodes: /(^|\/)node_modules\/(@earendil-works\/pi-coding-agent\/node_modules\/)?semver$/,
 	dependents: /(^|\/)node_modules\/@earendil-works\/pi-coding-agent$/,
 	requires: /(^|\/)node_modules\/@earendil-works\/pi-coding-agent$/,
 };
+// pi-web-access 0.49.0 depends on linkedom ^0.16.0, which pulls css-select
+// 5.2.2 -> css-what 6.2.2 (defuddle's linkedom 0.18.x resolves css-select 7 ->
+// css-what 8.1.0 and is intentionally NOT matched here). Remove once
+// pi-web-access updates linkedom to >= 0.18.13 (css-select 7 / css-what >= 8.1.0).
+const PINNED_CSS_WHAT = {
+	reason: "css-what 6.2.2 via pi-web-access 0.49.0 -> linkedom 0.16.x -> css-select 5.2.2",
+	nodes: /(^|\/)node_modules\/(pi-web-access\/node_modules\/)?(linkedom\/node_modules\/)?(css-select\/node_modules\/)?css-what$/,
+	dependents: /(^|\/)node_modules\/(pi-web-access\/node_modules\/)?(linkedom\/node_modules\/)?css-select$/,
+	requires: /(^|\/)node_modules\/(pi-web-access\/node_modules\/)?(linkedom\/node_modules\/)?css-select$/,
+};
+// pi-web-access 0.49.0 pulls domutils 3.2.2 via linkedom ^0.16.0 (css-select
+// 5.2.2 + htmlparser2 9.1.0) and defuddle 0.19.3 -> linkedom 0.18.x ->
+// htmlparser2 10.1.0 (defuddle's linkedom 0.18.x -> css-select 7.0.0 resolves
+// domutils 4.1.2 and is intentionally NOT matched here). Remove once
+// pi-web-access updates linkedom/defuddle onto htmlparser2 >= 12 / domutils >= 4.1.0.
+const PINNED_DOMUTILS = {
+	reason: "domutils 3.2.2 via pi-web-access 0.49.0 -> linkedom 0.16.x / defuddle 0.19.3 -> htmlparser2 9/10 & css-select 5.2.2",
+	nodes: /(^|\/)node_modules\/(pi-web-access\/node_modules\/)?((defuddle\/node_modules\/)?(linkedom\/node_modules\/)?htmlparser2\/node_modules\/|(linkedom\/node_modules\/)?css-select\/node_modules\/)?domutils$/,
+	dependents: /(^|\/)node_modules\/(pi-web-access\/node_modules\/)?((defuddle\/node_modules\/)?(linkedom\/node_modules\/)?htmlparser2|(linkedom\/node_modules\/)?css-select)$/,
+	requires: /(^|\/)node_modules\/(pi-web-access\/node_modules\/)?((defuddle\/node_modules\/)?(linkedom\/node_modules\/)?htmlparser2|(linkedom\/node_modules\/)?css-select)$/,
+};
 const ALLOWED_ADVISORIES = {
-	"GHSA-3924-r96c-gp9w": PINNED_MINIMATCH,
+	"GHSA-rfgr-cjwv-66j6": PINNED_SEMVER,
+	"GHSA-4x64-245j-54h4": PINNED_CSS_WHAT,
+	"GHSA-2xp8-p559-r942": PINNED_CSS_WHAT,
+	"GHSA-9j36-46c5-8qff": PINNED_CSS_WHAT,
+	"GHSA-42h4-gpjh-8xhf": PINNED_DOMUTILS,
+	"GHSA-qx47-vpjg-465w": PINNED_DOMUTILS,
+	"GHSA-f3vc-4w2g-4762": PINNED_DOMUTILS,
+	"GHSA-5pwf-qwq7-cwxj": PINNED_DOMUTILS,
+	"GHSA-pvqx-4ghw-x6gp": PINNED_DOMUTILS,
+	"GHSA-67qx-9g9r-35qr": PINNED_DOMUTILS,
 };
 
 // Run npm inside the target prefix directory so `npm audit` and `npm query`
