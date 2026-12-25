@@ -61,7 +61,7 @@ tool names from the two frontmatter allowlists this fork already owns — **not*
 | Requirement | Notes |
 |---|---|
 | **Node**, version from `.nvmrc` | Managed by **`fnm`** on this host (Homebrew), initialized in `~/dotfiles/zsh/configs/tools.zsh` via `eval "$(fnm env --use-on-cd)"`. It auto-switches on `cd` from `.nvmrc`. |
-| **wigolo** runtime | The default web backend for `feynman_web_*`. Run `sh scripts/fork/install-wigolo.sh` under the `.nvmrc` Node. It installs the pinned `wigolo@0.2.1` into `~/.feynman/tools/wigolo` and writes the wrapper `~/.feynman/bin/wigolo`. |
+| **wigolo** runtime | The default web backend for `feynman_web_*`. Run `sh scripts/fork/install-wigolo.sh` under the `.nvmrc` Node. It installs the pinned `randomm/wigolo@v0.3.6-halo.3` into `~/.feynman/tools/wigolo` and writes the wrapper `~/.feynman/bin/wigolo`. |
 | **`parallel-cli`** on `$PATH` | The fallback backend, and the only route to parallel's deep research. Without it `feynman_web_*` has no fallback, and `provider:"parallel"` calls and the legacy `parallel_*` tools fail with `ENOENT`. |
 | npm | Bundled with Node. |
 
@@ -110,7 +110,7 @@ git diff --name-status upstream/main HEAD    # or by hand
 | `extensions/web-providers/wigolo.ts` | **LOW** | **New, fork-owned.** wigolo argument builders, stdout parser, failure classifier, one jittered `SQLITE_BUSY` retry, and a concurrency limiter. |
 | `extensions/web-providers/tools.ts` | **MEDIUM** | **New, fork-owned.** Registers `feynman_web_search`, `feynman_web_fetch`, `feynman_web_research` and the router (wigolo by default, parallel as fallback). See [Web backends](#web-backends-wigolo-default-parallel-fallback). |
 | `tests/web-providers.test.ts` | **LOW** | **New, fork-owned.** 25 router, classifier, argument, and limiter tests with an injected `exec`. No real backend is spawned. Runs as part of `npm test`. |
-| `scripts/fork/install-wigolo.sh` | **LOW** | **New, fork-owned.** Installs the pinned `wigolo@0.2.1`, warms its models, and writes the `~/.feynman/bin/wigolo` wrapper. |
+| `scripts/fork/install-wigolo.sh` | **LOW** | **New, fork-owned.** Installs the pinned `randomm/wigolo@v0.3.6-halo.3`, warms its models, and writes the `~/.feynman/bin/wigolo` wrapper. |
 | `scripts/fork/check-fork-delta.sh` | **LOW** | **New, fork-owned.** Post-sync verification. |
 | `scripts/fork/gen-models-json.mjs` | **LOW** | **New, fork-owned.** Generates `~/.feynman/agent/models.json` for the B200 provider. See below. |
 | `extensions/research-tools.ts` | **MEDIUM** | **Two imports and two calls**: `registerParallelTools` and `registerWebTools`. Upstream adds registrations here often — it has merged cleanly so far because our lines sit in a stable alphabetical slot. |
@@ -220,7 +220,7 @@ inside `isProClassModelSpec`. Keep upstream's regex untouched.
 ## Web backends (wigolo default, parallel fallback)
 
 Agents reach the web through `feynman_web_search`, `feynman_web_fetch` and `feynman_web_research`.
-They use **wigolo** (local, keyless, `wigolo@0.2.1`) by default and **parallel-cli** as the fallback.
+They use **wigolo** (local, keyless, `randomm/wigolo@v0.3.6-halo.3`) by default and **parallel-cli** as the fallback.
 The legacy `parallel_search`, `parallel_fetch` and `parallel_research` tools are unchanged and still
 call parallel directly, so they remain a no-surprise escape hatch.
 
@@ -253,11 +253,26 @@ Install, and re-install after any Node bump:
 sh scripts/fork/install-wigolo.sh      # under the .nvmrc Node
 ```
 
-The script installs `wigolo@0.2.1` into `~/.feynman/tools/wigolo`, runs `wigolo warmup` (a one-time
+The script builds and installs `randomm/wigolo@v0.3.6-halo.3` into `~/.feynman/tools/wigolo`, runs `wigolo warmup` (a one-time
 model download), and writes `~/.feynman/bin/wigolo`. The wrapper pins the Node that built the native
 module, and points wigolo's `research` synthesis at the B200 endpoint (`mistral-5-nano`), using
 `B200_TOKEN` as the key. A different `OPENAI_BASE_URL` in the environment is respected, key included.
 Without `B200_TOKEN`, wigolo falls back to `OPENAI_API_KEY` or its own keychain entry.
+
+The pin follows **our wigolo fork**, not npm, and should match the tag halo runs. To move it, change
+`WIGOLO_PIN` and `WIGOLO_COMMIT` together, then re-check the flags and error codes used in
+`extensions/web-providers/wigolo.ts`. Do not go back below 0.3.6: 0.2.1 accepted Bing's junk results
+as a success, so searches returned unrelated pages and never fell back to parallel.
+
+**Halo uses its system wigolo container** instead of a second copy:
+
+```bash
+sh scripts/fork/install-wigolo.sh --container wigolo
+```
+
+That writes a wrapper which runs `podman exec wigolo wigolo ...`, so Feynman always gets the version,
+SearXNG search, LLM and cache of the running service. If the container is down, search and fetch fall
+back to parallel and research fails.
 
 Known limits:
 

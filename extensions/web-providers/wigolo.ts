@@ -20,7 +20,7 @@ export type WigoloResearchParams = {
 	depth?: "quick" | "standard" | "comprehensive";
 };
 
-// Flags were checked against `wigolo <tool> --help` for 0.2.1. Keep them in sync
+// Flags were checked against `wigolo <tool> --help` for 0.3.6. Keep them in sync
 // with the pinned version in scripts/fork/install-wigolo.sh.
 export function buildWigoloSearchArgs(params: WigoloSearchParams): string[] {
 	const args = ["search", params.query, "--json"];
@@ -79,7 +79,7 @@ export type WigoloOutcome =
 	| { status: "empty"; data: Record<string, unknown> }
 	| { status: "failed"; failure: WigoloFailure };
 
-// Codes taken from wigolo 0.2.1 dist. Anything not listed is a plain tool error:
+// Codes taken from wigolo 0.3.6 dist. Anything not listed is a plain tool error:
 // it is reported, but it does not trigger fallback.
 const INFRA_CODES = new Set([
 	"upstream_error",
